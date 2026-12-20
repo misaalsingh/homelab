@@ -1,0 +1,83 @@
+# Cloudflare Tunnel — exposes MonkeyLocker at missylocker.dev / api.missylocker.dev
+# Reference: specs/v2-rfc.md, Phase 1, Section 1.2
+#
+# BEFORE applying this manifest you must:
+#   1. cloudflared tunnel login
+#   2. cloudflared tunnel create monkeylocker
+#   3. Replace f059c7d2-ba6f-4cca-a97b-e39c2d475238 in the ConfigMap with the actual tunnel ID
+#   4. Create the secret manually: kubectl -n cloudflare create secret generic cloudflare-tunnel-credentials --from-file=credentials.json=~/.cloudflared/<TUNNEL_ID>.json
+#   5. cloudflared tunnel route dns monkeylocker missylocker.dev
+#   6. cloudflared tunnel route dns monkeylocker api.missylocker.dev
+#   7. Then apply: sudo k3s kubectl apply -f cloudflare-tunnel.yaml
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cloudflare
+---
+# Secret 'cloudflare-tunnel-credentials' must be created manually — not stored in git.
+# It already exists in the cluster in namespace 'cloudflare'.
+# To recreate:
+#   kubectl -n cloudflare create secret generic cloudflare-tunnel-credentials \
+#     --from-file=credentials.json=$HOME/.cloudflared/<TUNNEL_ID>.json
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cloudflared-config
+  namespace: cloudflare
+data:
+  config.yaml: |
+    tunnel: f059c7d2-ba6f-4cca-a97b-e39c2d475238
+    credentials-file: /etc/cloudflared/creds/credentials.json
+    ingress:
+      - hostname: missylocker.dev
+        service: http://monkeylocker-frontend.monkeylocker.svc.cluster.local:80
+      - hostname: api.missylocker.dev
+        service: http://monkeylocker-backend.monkeylocker.svc.cluster.local:8000
+      - service: http_status:404
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  namespace: cloudflare
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: cloudflared
+  template:
+    metadata:
+      labels:
+        app: cloudflared
+    spec:
+      containers:
+        - name: cloudflared
+          image: cloudflare/cloudflared:2026.12.2
+          args:
+            - tunnel
+            - --config
+            - /etc/cloudflared/config.yaml
+            - run
+          volumeMounts:
+            - name: config
+              mountPath: /etc/cloudflared
+              readOnly: true
+            - name: credentials
+              mountPath: /etc/cloudflared/creds
+              readOnly: true
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "128Mi"
+              cpu: "100m"
+      volumes:
+        - name: config
+          configMap:
+            name: cloudflared-config
+        - name: credentials
+          secret:
+            secretName: cloudflare-tunnel-credentials

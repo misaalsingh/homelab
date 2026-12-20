@@ -1,0 +1,46 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monkeylocker-ingress
+  namespace: monkeylocker
+  annotations:
+    kubernetes.io/ingress.class: traefik
+spec:
+  rules:
+  - host: monkey.homelab.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: monkeylocker-frontend
+            port:
+              number: 80
+  - host: localhost
+    http:
+      paths:
+      - path: /api/
+        pathType: Prefix
+        backend:
+          service:
+            name: monkeylocker-backend
+            port:
+              number: 8000
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: monkeylocker-frontend
+            port:
+              number: 80
+  - host: api.monkey.homelab.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: monkeylocker-backend
+            port:
+              number: 8000

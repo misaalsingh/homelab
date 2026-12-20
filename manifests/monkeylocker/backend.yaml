@@ -1,0 +1,103 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: monkeylocker-media
+  namespace: monkeylocker
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: monkeylocker-config
+  namespace: monkeylocker
+data:
+  USE_S3: "false"
+  LOCAL_UPLOAD_DIR: "/app/uploaded_images"
+  ALLOWED_ORIGINS: "http://monkey.homelab.local,http://localhost,http://192.168.1.200,http://192.168.1.201,http://192.168.1.202,https://missylocker.dev,https://api.missylocker.dev"
+# NOTE: DATABASE_URL removed — now injected by Vault Agent
+# NOTE: monkeylocker-secret K8s Secret removed — secrets now injected by Vault Agent
+# Secrets are stored in Vault at: secret/monkeylocker/backend
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: monkeylocker-backend
+  namespace: monkeylocker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: monkeylocker-backend
+  template:
+    metadata:
+      labels:
+        app: monkeylocker-backend
+      annotations:
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: "monkeylocker"
+        vault.hashicorp.com/agent-inject-secret-backend: "secret/data/monkeylocker/backend"
+        vault.hashicorp.com/agent-inject-template-backend: |
+          {{- with secret "secret/data/monkeylocker/backend" -}}
+          export SECRET_KEY="{{ .Data.data.SECRET_KEY }}"
+          export DATABASE_URL="{{ .Data.data.DATABASE_URL }}"
+          export GOOGLE_CLIENT_ID="{{ .Data.data.GOOGLE_CLIENT_ID }}"
+          export GOOGLE_CLIENT_SECRET="{{ .Data.data.GOOGLE_CLIENT_SECRET }}"
+          export GOOGLE_REDIRECT_URI="{{ .Data.data.GOOGLE_REDIRECT_URI }}"
+          {{- end }}
+    spec:
+      serviceAccountName: monkeylocker-sa
+      containers:
+        - name: monkeylocker-backend
+          image: 192.168.1.200:30500/monkeylocker-backend:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          command: ["sh", "-c", ". /vault/secrets/backend && exec uvicorn main:app --host 0.0.0.0 --port 8000"]
+          envFrom:
+            - configMapRef:
+                name: monkeylocker-config
+          volumeMounts:
+            - name: monkeylocker-media
+              mountPath: /app/uploaded_images
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "4Gi"
+              cpu: "2000m"
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+      volumes:
+        - name: monkeylocker-media
+          persistentVolumeClaim:
+            claimName: monkeylocker-media
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: monkeylocker-backend
+  namespace: monkeylocker
+spec:
+  type: ClusterIP
+  selector:
+    app: monkeylocker-backend
+  ports:
+    - port: 8000
+      targetPort: 8000

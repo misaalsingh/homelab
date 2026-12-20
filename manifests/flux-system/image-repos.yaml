@@ -1,0 +1,17 @@
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: monkeylocker-backend
+  namespace: flux-system
+spec:
+  image: ghcr.io/misaalsingh/monkeylocker-backend
+  interval: 1m
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: monkeylocker-frontend
+  namespace: flux-system
+spec:
+  image: ghcr.io/misaalsingh/monkeylocker-frontend
+  interval: 1m

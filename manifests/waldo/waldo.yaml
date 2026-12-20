@@ -1,0 +1,84 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: waldo
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: waldo-data
+  namespace: waldo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: waldo
+  namespace: waldo
+  labels:
+    app: waldo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: waldo
+  template:
+    metadata:
+      labels:
+        app: waldo
+    spec:
+      containers:
+        - name: waldo
+          image: 192.168.1.200:30500/waldo:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 50051
+          env:
+            - name: VECDB_PORT
+              value: "50051"
+            - name: WALDO_DATA_DIR
+              value: "/data"
+          volumeMounts:
+            - name: waldo-data
+              mountPath: /data
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "500m"
+            limits:
+              memory: "2Gi"
+              cpu: "1000m"
+          livenessProbe:
+            tcpSocket:
+              port: 50051
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            tcpSocket:
+              port: 50051
+            initialDelaySeconds: 5
+            periodSeconds: 5
+      volumes:
+        - name: waldo-data
+          persistentVolumeClaim:
+            claimName: waldo-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: waldo
+  namespace: waldo
+spec:
+  type: ClusterIP
+  selector:
+    app: waldo
+  ports:
+    - port: 50051
+      targetPort: 50051
+      protocol: TCP

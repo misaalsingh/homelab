@@ -1,0 +1,254 @@
+# =============================================================================
+# NetworkPolicies for MonkeyLocker + Waldo
+# Based on v2-rfc.md Phase 3
+# =============================================================================
+# Apply ORDER matters:
+#   1. Apply ALLOW rules first (so traffic is whitelisted)
+#   2. Apply DEFAULT DENY last (so we don't break things)
+# This file is ordered: allow rules first, then default-deny at the bottom.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# ALLOW RULES — monkeylocker namespace
+# -----------------------------------------------------------------------------
+
+# DNS egress for all pods in monkeylocker namespace
+# Without this, pods cannot resolve service names after default-deny egress
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: monkeylocker
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+
+---
+# Vault Agent sidecar egress: all pods in monkeylocker need to reach Vault (port 8200)
+# The Vault Agent Injector adds a sidecar container that must communicate with vault-0
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-vault-egress
+  namespace: monkeylocker
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: vault
+      ports:
+        - port: 8200
+          protocol: TCP
+
+---
+# Frontend: allow ingress from cloudflare namespace and kube-system (Traefik)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-frontend-ingress
+  namespace: monkeylocker
+spec:
+  podSelector:
+    matchLabels:
+      app: monkeylocker-frontend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: cloudflare
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - port: 80
+          protocol: TCP
+
+---
+# Backend: allow ingress from cloudflare, kube-system (Traefik), and frontend pods
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backend-ingress
+  namespace: monkeylocker
+spec:
+  podSelector:
+    matchLabels:
+      app: monkeylocker-backend
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: cloudflare
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+        - podSelector:
+            matchLabels:
+              app: monkeylocker-frontend
+      ports:
+        - port: 8000
+          protocol: TCP
+
+---
+# Postgres: only allow ingress from backend pods (same namespace)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-postgres-from-backend
+  namespace: monkeylocker
+spec:
+  podSelector:
+    matchLabels:
+      app: postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: monkeylocker-backend
+      ports:
+        - port: 5432
+          protocol: TCP
+
+---
+# Backend egress: allow backend to reach postgres, waldo, and external APIs
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-backend-egress
+  namespace: monkeylocker
+spec:
+  podSelector:
+    matchLabels:
+      app: monkeylocker-backend
+  policyTypes:
+    - Egress
+  egress:
+    # DNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Postgres (same namespace)
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - port: 5432
+          protocol: TCP
+    # Waldo (cross-namespace)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: waldo
+          podSelector:
+            matchLabels:
+              app: waldo
+      ports:
+        - port: 50051
+          protocol: TCP
+
+---
+# -----------------------------------------------------------------------------
+# ALLOW RULES — waldo namespace
+# -----------------------------------------------------------------------------
+
+# DNS egress for all pods in waldo namespace
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: waldo
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+
+---
+# Waldo: only allow ingress from monkeylocker backend (cross-namespace)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-waldo-from-backend
+  namespace: waldo
+spec:
+  podSelector:
+    matchLabels:
+      app: waldo
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: monkeylocker
+          podSelector:
+            matchLabels:
+              app: monkeylocker-backend
+      ports:
+        - port: 50051
+          protocol: TCP
+
+---
+# -----------------------------------------------------------------------------
+# DEFAULT DENY — apply these LAST
+# -----------------------------------------------------------------------------
+
+# Default deny all ingress in monkeylocker namespace
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: monkeylocker
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+
+---
+# Default deny all ingress in waldo namespace
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: waldo
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress

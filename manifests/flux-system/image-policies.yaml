@@ -1,0 +1,27 @@
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: monkeylocker-backend
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: monkeylocker-backend
+  filterTags:
+    pattern: '^[a-f0-9]{7,40}$'
+  policy:
+    alphabetical:
+      order: asc
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: monkeylocker-frontend
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: monkeylocker-frontend
+  filterTags:
+    pattern: '^[a-f0-9]{7,40}$'
+  policy:
+    alphabetical:
+      order: asc

@@ -1,0 +1,15 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: monkeylocker
+  namespace: flux-system
+spec:
+  interval: 5m
+  dependsOn:
+    - name: infrastructure
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./manifests/monkeylocker
+  prune: false
+  timeout: 3m

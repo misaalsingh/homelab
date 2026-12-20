@@ -1,0 +1,42 @@
+# HashiCorp Vault Helm Values
+# Reference file for reproducibility - not applied directly
+#
+# Install command:
+#   helm repo add hashicorp https://helm.releases.hashicorp.com
+#   helm repo update
+#   helm install vault hashicorp/vault --namespace vault --create-namespace -f vault-values.yaml
+#
+# Post-install steps required:
+#   1. vault operator init -key-shares=3 -key-threshold=2
+#   2. vault operator unseal (with 2 of 3 keys)
+#   3. Enable kubernetes auth, kv-v2 secrets engine
+#   4. Store secrets, create policies and roles
+#
+# Chart: hashicorp/vault v0.35.0
+# App version: Vault 2.2.2
+# Installed: 2026-12-19
+
+server:
+  dev:
+    enabled: false
+  standalone:
+    enabled: true
+  dataStorage:
+    storageClass: longhorn
+    size: 1Gi
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 250m
+    limits:
+      memory: 512Mi
+      cpu: 500m
+
+injector:
+  resources:
+    requests:
+      memory: 64Mi
+      cpu: 50m
+    limits:
+      memory: 128Mi
+      cpu: 100m
