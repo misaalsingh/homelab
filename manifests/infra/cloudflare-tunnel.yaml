@@ -14,6 +14,8 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: cloudflare
+  labels:
+    name: cloudflare
 ---
 # Secret 'cloudflare-tunnel-credentials' must be created manually — not stored in git.
 # It already exists in the cluster in namespace 'cloudflare'.
