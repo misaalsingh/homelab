@@ -15,7 +15,7 @@ This documents everything added/changed in v3 and how to modify it yourself.
 | NFS storage | PV/PVC for video/media on pve2 | `manifests/infra/nfs-media.yaml` |
 | Redis | Job queue for CLIP embedding pipeline | `manifests/infra/redis.yaml` |
 | Monitoring | Prometheus + Grafana via Helm | `manifests/monitoring/` |
-| CLIP worker | Embedding service (CLIP ViT-B/32 → Waldo) | `clip-worker/`, `manifests/monkeylocker/clip-worker.yaml` |
+| CLIP worker | Embedding service (CLIP ViT-B/32 → Waldo) | [misaalsingh/clip-worker](https://github.com/misaalsingh/clip-worker), `manifests/monkeylocker/clip-worker.yaml` |
 | Network policies | Redis, clip-worker, and cross-namespace rules | `manifests/infra/network-policies.yaml` |
 | Flux automation | Image repo/policy for clip-worker, monitoring kustomization | `manifests/flux-system/` |
 | Cloudflare tunnel | Added `grafana.missylocker.dev` route | `manifests/infra/cloudflare-tunnel.yaml` |
@@ -26,10 +26,6 @@ This documents everything added/changed in v3 and how to modify it yourself.
 
 ```
 homelab/
-├── clip-worker/                          # NEW — CLIP embedding worker
-│   ├── Dockerfile
-│   ├── main.py
-│   └── requirements.txt
 ├── manifests/
 │   ├── flux-system/
 │   │   ├── image-policies.yaml           # MODIFIED — added clip-worker
@@ -56,9 +52,10 @@ homelab/
 │       ├── frontend.yaml                  # MODIFIED — GHCR image
 │       └── postgres.yaml
 └── .github/workflows/
-    ├── clip-worker.yaml                   # NEW
     ├── monkeylocker-backend.yaml          # MODIFIED — tag format + workflow_dispatch
     └── monkeylocker-frontend.yaml         # MODIFIED — tag format + workflow_dispatch
+
+# CLIP worker source moved to: github.com/misaalsingh/clip-worker
 ```
 
 ---
@@ -148,7 +145,7 @@ Grafana is exposed at `grafana.missylocker.dev` via the Cloudflare tunnel. To ch
 
 ### CLIP Worker
 
-**Source code:** `clip-worker/main.py`
+**Source code:** [misaalsingh/clip-worker](https://github.com/misaalsingh/clip-worker) (separate repo)
 
 Key environment variables (set in `manifests/monkeylocker/clip-worker.yaml`):
 
@@ -174,11 +171,11 @@ To use a larger/different CLIP model, change `CLIP_MODEL` and `CLIP_PRETRAINED` 
 
 The worker reads from the same PVC as the backend (`monkeylocker-media`), mounted read-only.
 
-**Proto stubs:** The worker expects `waldo_pb2.py` and `waldo_pb2_grpc.py` in the `clip-worker/` directory, generated from Waldo's `.proto` file. Without these, it logs a warning and skips the Waldo store step. Generate them with:
+**Proto stubs:** The worker expects `waldo_pb2.py` and `waldo_pb2_grpc.py` in the clip-worker repo, generated from Waldo's `.proto` file. Without these, it logs a warning and skips the Waldo store step. Generate them with:
 ```bash
 python -m grpc_tools.protoc -I<path-to-waldo-protos> \
-  --python_out=clip-worker/ \
-  --grpc_python_out=clip-worker/ \
+  --python_out=. \
+  --grpc_python_out=. \
   waldo.proto
 ```
 
@@ -225,9 +222,7 @@ To add image automation for a new service:
 
 ### CI Workflows
 
-File: `.github/workflows/clip-worker.yaml`
-
-Triggers on pushes to `clip-worker/**` on `main`. Builds and pushes to `ghcr.io/misaalsingh/clip-worker`. Same pattern as the backend/frontend workflows. All three workflows also support `workflow_dispatch` for manual triggers.
+The CLIP worker CI lives in the [clip-worker repo](https://github.com/misaalsingh/clip-worker) at `.github/workflows/build.yaml`. Triggers on any push to `main`. Builds and pushes to `ghcr.io/misaalsingh/clip-worker`. Same pattern as the backend/frontend workflows. All workflows support `workflow_dispatch` for manual triggers.
 
 ---
 

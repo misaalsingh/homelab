@@ -116,12 +116,7 @@ A self-hosted Kubernetes cluster running on two Proxmox ThinkCentres. Runs Missy
 homelab/
 ├── .github/workflows/           # CI pipelines (GitHub Actions)
 │   ├── monkeylocker-backend.yaml
-│   ├── monkeylocker-frontend.yaml
-│   └── clip-worker.yaml
-├── clip-worker/                  # CLIP embedding worker source
-│   ├── Dockerfile
-│   ├── main.py
-│   └── requirements.txt
+│   └── monkeylocker-frontend.yaml
 ├── manifests/
 │   ├── flux-system/              # Flux GitOps configuration
 │   │   ├── flux-system/          # Flux controllers (auto-generated)
@@ -186,6 +181,14 @@ Flux v2 watches this repo's `main` branch and auto-reconciles:
 3. **Dependency ordering** — `monitoring` and `monkeylocker` depend on `infrastructure`
 
 CI tag format: `{run_number}-{git_sha}` — Flux picks the highest run number.
+
+## Related Repos
+
+| Repo | Purpose |
+|------|---------|
+| [misaalsingh/clip-worker](https://github.com/misaalsingh/clip-worker) | CLIP ViT-B/32 embedding worker (Redis → CLIP → Waldo) |
+| [misaalsingh/MonkeyLocker](https://github.com/misaalsingh/MonkeyLocker) | MissyLocker backend (FastAPI) + frontend (React/Vite) |
+| [misaalsingh/Waldo](https://github.com/misaalsingh/Waldo) | Waldo vector database (Go/C++) |
 
 ## Docs
 
