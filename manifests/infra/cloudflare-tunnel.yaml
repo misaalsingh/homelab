@@ -37,6 +37,8 @@ data:
         service: http://monkeylocker-frontend.monkeylocker.svc.cluster.local:80
       - hostname: api.missylocker.dev
         service: http://monkeylocker-backend.monkeylocker.svc.cluster.local:8000
+      - hostname: grafana.missylocker.dev
+        service: http://kube-prometheus-stack-grafana.monitoring.svc.cluster.local:80
       - service: http_status:404
 ---
 apiVersion: apps/v1

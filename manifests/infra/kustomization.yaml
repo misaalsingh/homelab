@@ -1,10 +1,12 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - registry.yaml
+  # registry.yaml — removed: migrated to GHCR, delete ns on cluster: kubectl delete ns registry
   - ingress.yaml
   - kube-router.yaml
   - network-policies.yaml
   - cloudflare-tunnel.yaml
+  - nfs-media.yaml
+  - redis.yaml
   # cert-manager.yaml — all commented out, excluded
   # vault-values.yaml — Helm values reference, not a K8s resource

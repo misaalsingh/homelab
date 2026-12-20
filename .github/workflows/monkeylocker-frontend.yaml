@@ -1,6 +1,7 @@
 name: Build MonkeyLocker Frontend
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'MonkeyLockerUI/**'
@@ -56,7 +57,7 @@ jobs:
           file: MonkeyLockerUI/Dockerfile
           push: true
           tags: |
-            ghcr.io/misaalsingh/monkeylocker-frontend:${{ github.sha }}
+            ghcr.io/misaalsingh/monkeylocker-frontend:${{ github.run_number }}-${{ github.sha }}
             ghcr.io/misaalsingh/monkeylocker-frontend:latest
           build-args: |
             VITE_API_URL=https://api.missylocker.dev

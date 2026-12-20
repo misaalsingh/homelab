@@ -1,0 +1,54 @@
+# CLIP embedding worker — consumes Redis queue, generates embeddings, stores in Waldo
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clip-worker
+  namespace: monkeylocker
+  labels:
+    app: clip-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: clip-worker
+  template:
+    metadata:
+      labels:
+        app: clip-worker
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      containers:
+        - name: clip-worker
+          image: ghcr.io/misaalsingh/clip-worker:latest # {"$imagepolicy": "flux-system:clip-worker"}
+          imagePullPolicy: Always
+          env:
+            - name: REDIS_URL
+              value: "redis://redis.redis.svc.cluster.local:6379"
+            - name: WALDO_ADDR
+              value: "waldo.waldo.svc.cluster.local:50051"
+            - name: CLIP_MODEL
+              value: "ViT-B-32"
+            - name: CLIP_PRETRAINED
+              value: "openai"
+            - name: QUEUE_NAME
+              value: "clip:jobs"
+            - name: MEDIA_DIR
+              value: "/app/uploaded_images"
+            - name: POLL_INTERVAL
+              value: "2"
+          volumeMounts:
+            - name: monkeylocker-media
+              mountPath: /app/uploaded_images
+              readOnly: true
+          resources:
+            requests:
+              memory: 256Mi
+              cpu: 250m
+            limits:
+              memory: 800Mi
+              cpu: 1000m
+      volumes:
+        - name: monkeylocker-media
+          persistentVolumeClaim:
+            claimName: monkeylocker-media

@@ -1,0 +1,38 @@
+# NFS PersistentVolume + PVC for video/media storage
+# NFS server runs on pve2 (192.168.1.159), exported from /mnt/media
+#
+# BEFORE applying, set up NFS on pve2:
+#   1. apt install nfs-kernel-server
+#   2. mkdir -p /mnt/media
+#   3. echo '/mnt/media 192.168.1.0/24(rw,sync,no_subtree_check,no_root_squash)' >> /etc/exports
+#   4. exportfs -ra
+#   5. systemctl enable --now nfs-kernel-server
+
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-media
+spec:
+  capacity:
+    storage: 100Gi
+  accessModes:
+    - ReadWriteMany
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  nfs:
+    server: 192.168.1.159
+    path: /mnt/media
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nfs-media
+  namespace: monkeylocker
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: ""
+  resources:
+    requests:
+      storage: 100Gi
+  volumeName: nfs-media

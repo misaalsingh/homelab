@@ -1,6 +1,7 @@
 name: Build MonkeyLocker Backend
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'Monkey_Locker_Cervesa/**'
@@ -59,7 +60,7 @@ jobs:
           file: Monkey_Locker_Cervesa/Dockerfile
           push: true
           tags: |
-            ghcr.io/misaalsingh/monkeylocker-backend:${{ github.sha }}
+            ghcr.io/misaalsingh/monkeylocker-backend:${{ github.run_number }}-${{ github.sha }}
             ghcr.io/misaalsingh/monkeylocker-backend:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max

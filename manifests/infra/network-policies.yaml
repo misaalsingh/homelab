@@ -1,6 +1,6 @@
 # =============================================================================
-# NetworkPolicies for MonkeyLocker + Waldo
-# Based on v2-rfc.md Phase 3
+# NetworkPolicies for MonkeyLocker + Waldo + Redis
+# Based on v2-rfc.md Phase 3 + v3 semantic search pipeline
 # =============================================================================
 # Apply ORDER matters:
 #   1. Apply ALLOW rules first (so traffic is whitelisted)
@@ -85,7 +85,7 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: allow-backend-ingress
+  name: allow-backend-ingress 
   namespace: monkeylocker
 spec:
   podSelector:
@@ -173,6 +173,17 @@ spec:
       ports:
         - port: 50051
           protocol: TCP
+    # Redis (cross-namespace, for CLIP embedding queue)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: redis
+          podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - port: 6379
+          protocol: TCP
     # External HTTPS (Google OAuth token exchange, etc.)
     - to:
         - ipBlock:
@@ -212,7 +223,7 @@ spec:
           protocol: TCP
 
 ---
-# Waldo: only allow ingress from monkeylocker backend (cross-namespace)
+# Waldo: allow ingress from monkeylocker backend AND clip-worker (cross-namespace)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -232,9 +243,135 @@ spec:
           podSelector:
             matchLabels:
               app: monkeylocker-backend
+        - namespaceSelector:
+            matchLabels:
+              name: monkeylocker
+          podSelector:
+            matchLabels:
+              app: clip-worker
       ports:
         - port: 50051
           protocol: TCP
+
+---
+# -----------------------------------------------------------------------------
+# ALLOW RULES — clip-worker (monkeylocker namespace)
+# -----------------------------------------------------------------------------
+
+# CLIP worker egress: Redis (job queue) + Waldo (store embeddings)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-clip-worker-egress
+  namespace: monkeylocker
+spec:
+  podSelector:
+    matchLabels:
+      app: clip-worker
+  policyTypes:
+    - Egress
+  egress:
+    # DNS
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # Redis (cross-namespace)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: redis
+          podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - port: 6379
+          protocol: TCP
+    # Waldo (cross-namespace)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: waldo
+          podSelector:
+            matchLabels:
+              app: waldo
+      ports:
+        - port: 50051
+          protocol: TCP
+
+---
+# -----------------------------------------------------------------------------
+# ALLOW RULES — redis namespace
+# -----------------------------------------------------------------------------
+
+# DNS egress for all pods in redis namespace
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: redis
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+
+---
+# Redis: allow ingress from monkeylocker backend + clip-worker
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-redis-from-monkeylocker
+  namespace: redis
+spec:
+  podSelector:
+    matchLabels:
+      app: redis
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: monkeylocker
+          podSelector:
+            matchLabels:
+              app: monkeylocker-backend
+        - namespaceSelector:
+            matchLabels:
+              name: monkeylocker
+          podSelector:
+            matchLabels:
+              app: clip-worker
+      ports:
+        - port: 6379
+          protocol: TCP
+
+---
+# Default deny all ingress in redis namespace
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: redis
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
 
 ---
 # -----------------------------------------------------------------------------

@@ -15,9 +15,11 @@ spec:
       labels:
         app: monkeylocker-frontend
     spec:
+      imagePullSecrets:
+        - name: ghcr-pull-secret
       containers:
         - name: monkeylocker-frontend
-          image: 192.168.1.200:30500/monkeylocker-frontend:latest
+          image: ghcr.io/misaalsingh/monkeylocker-frontend:latest # {"$imagepolicy": "flux-system:monkeylocker-frontend"}
           imagePullPolicy: Always
           ports:
             - containerPort: 80

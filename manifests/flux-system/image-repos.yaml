@@ -5,7 +5,9 @@ metadata:
   namespace: flux-system
 spec:
   image: ghcr.io/misaalsingh/monkeylocker-backend
-  interval: 1m
+  interval: 5m
+  secretRef:
+    name: ghcr-pull-secret
 ---
 apiVersion: image.toolkit.fluxcd.io/v1
 kind: ImageRepository
@@ -14,4 +16,17 @@ metadata:
   namespace: flux-system
 spec:
   image: ghcr.io/misaalsingh/monkeylocker-frontend
-  interval: 1m
+  interval: 5m
+  secretRef:
+    name: ghcr-pull-secret
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImageRepository
+metadata:
+  name: clip-worker
+  namespace: flux-system
+spec:
+  image: ghcr.io/misaalsingh/clip-worker
+  interval: 5m
+  secretRef:
+    name: ghcr-pull-secret

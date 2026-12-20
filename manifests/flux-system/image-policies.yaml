@@ -7,9 +7,10 @@ spec:
   imageRepositoryRef:
     name: monkeylocker-backend
   filterTags:
-    pattern: '^[a-f0-9]{7,40}$'
+    pattern: '^(?P<run>\d+)-[a-f0-9]{7,40}$'
+    extract: '$run'
   policy:
-    alphabetical:
+    numerical:
       order: asc
 ---
 apiVersion: image.toolkit.fluxcd.io/v1
@@ -21,7 +22,23 @@ spec:
   imageRepositoryRef:
     name: monkeylocker-frontend
   filterTags:
-    pattern: '^[a-f0-9]{7,40}$'
+    pattern: '^(?P<run>\d+)-[a-f0-9]{7,40}$'
+    extract: '$run'
   policy:
-    alphabetical:
+    numerical:
+      order: asc
+---
+apiVersion: image.toolkit.fluxcd.io/v1
+kind: ImagePolicy
+metadata:
+  name: clip-worker
+  namespace: flux-system
+spec:
+  imageRepositoryRef:
+    name: clip-worker
+  filterTags:
+    pattern: '^(?P<run>\d+)-[a-f0-9]{7,40}$'
+    extract: '$run'
+  policy:
+    numerical:
       order: asc
