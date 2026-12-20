@@ -37,6 +37,8 @@ metadata:
   namespace: monkeylocker
 spec:
   replicas: 1
+  strategy:
+    type: Recreate  # RWO PVC — can't have two pods mounting it simultaneously
   selector:
     matchLabels:
       app: monkeylocker-backend

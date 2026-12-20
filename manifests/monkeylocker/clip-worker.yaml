@@ -17,6 +17,14 @@ spec:
       labels:
         app: clip-worker
     spec:
+      # Co-locate with backend so both can mount the ReadWriteOnce media PVC
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  app: monkeylocker-backend
+              topologyKey: kubernetes.io/hostname
       imagePullSecrets:
         - name: ghcr-pull-secret
       containers:
