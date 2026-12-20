@@ -332,3 +332,18 @@ sudo k3s kubectl -n monkeylocker delete secret monkeylocker-secret postgres-cred
 - Current manifests: Clean (no plaintext secrets)
 - CI workflows: Use fake test values and GitHub Secrets
 - Resource limits: Set on all pods
+
+## Credential Rotation — 2026-12-19
+
+### What Was Rotated
+1. **Vault Unseal Keys** — Rekeyed (3 shares, threshold 2). Old keys are invalidated.
+2. **Vault Root Token** — Old token revoked, new root token generated.
+3. **Postgres Password** — Changed in Vault (`secret/monkeylocker/postgres` and `secret/monkeylocker/backend` DATABASE_URL) and in Postgres itself (`ALTER USER`).
+
+### Process Notes
+- Vault 2.2.2 (CVE-2026-5807 fix) requires authentication for `generate-root`. After revoking the old root token, the `enable_unauthenticated_access = ["generate-root"]` config was temporarily added to generate a new root token, then immediately reverted.
+- Backend and Postgres pods were restarted to pick up new Vault-injected secrets.
+- All services verified healthy after rotation: backend API 200, Postgres pg_isready OK, DB connection confirmed.
+
+### Credentials Location
+New credentials saved to `/Users/misaalsingh/Documents/homelab-secrets-backup.txt` (offline, not in git).
