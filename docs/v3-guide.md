@@ -147,6 +147,12 @@ Grafana is exposed at `grafana.missylocker.dev` via the Cloudflare tunnel. To ch
 
 **Source code:** [misaalsingh/clip-worker](https://github.com/misaalsingh/clip-worker) (separate repo)
 
+**Dual function:** The CLIP worker does two things in one process, sharing a single model (~600Mi):
+1. **Redis poll loop** — consumes image upload jobs, encodes images, stores embeddings in Waldo
+2. **HTTP server (port 8080)** — `POST /encode-text` for the backend's semantic search, `GET /health` for probes
+
+The HTTP server uses Python's built-in `http.server` (zero extra dependencies). A `ClusterIP` Service exposes it at `clip-worker.monkeylocker.svc.cluster.local:8080`.
+
 **How it talks to Waldo:** The worker uses Waldo's SQL-based gRPC API directly — no custom RPCs. On startup it creates the table, then inserts vectors via SQL:
 
 ```sql
@@ -162,7 +168,7 @@ CREATE TABLE IF NOT EXISTS photos (
 INSERT INTO photos VALUES (42, 'room-123', '/path/to/photo.jpg', [0.12,-0.45,...]);
 ```
 
-The backend search endpoint (not yet built) will query Waldo with:
+The backend search endpoint calls `POST /encode-text` on the CLIP worker, then queries Waldo:
 ```sql
 SELECT * FROM photos WHERE embedding SIMILAR([0.12,-0.45,...]) LIMIT 20;
 ```
@@ -179,6 +185,7 @@ SELECT * FROM photos WHERE embedding SIMILAR([0.12,-0.45,...]) LIMIT 20;
 | `MEDIA_DIR` | `/app/uploaded_images` | Where images are mounted |
 | `POLL_INTERVAL` | `2` | Seconds between Redis polls |
 | `WALDO_TABLE` | `photos` | Table name in Waldo |
+| `HTTP_PORT` | `8080` | Port for the text encoding HTTP server |
 
 To use a larger/different CLIP model, change `CLIP_MODEL` and `CLIP_PRETRAINED` in the deployment env, and increase the memory limit accordingly.
 
@@ -203,7 +210,7 @@ The worker reads from the same PVC as the backend (`monkeylocker-media`), mounte
 File: `manifests/infra/network-policies.yaml`
 
 The file is organized in sections:
-1. **monkeylocker namespace** — DNS, Vault, frontend ingress, backend ingress, postgres ingress, backend egress, clip-worker egress
+1. **monkeylocker namespace** — DNS, Vault, frontend ingress, backend ingress, postgres ingress, backend egress (includes clip-worker:8080), clip-worker ingress (from backend), clip-worker egress
 2. **waldo namespace** — DNS, Waldo ingress (from backend + clip-worker)
 3. **redis namespace** — DNS, Redis ingress (from backend + clip-worker), default-deny
 4. **Default deny** — All three namespaces
@@ -277,28 +284,15 @@ These cannot be automated via manifests — they require SSH access or CLI tools
 
 ## What's Working vs What's Left
 
-### Working now (after infra deploy)
-- CLIP worker: picks up jobs from Redis, generates embeddings, inserts into Waldo via SQL
+### Working now (after infra deploy + backend build)
+- CLIP worker: picks up jobs from Redis, generates embeddings, inserts into Waldo via SQL, serves text encoding via HTTP
 - Redis: job queue ready to receive events
 - Waldo: accepts SQL inserts and vector search queries
 - Monitoring: Prometheus + Grafana (after manual setup steps)
-
-### Not working yet — needs backend code (Phase 2.4)
-Semantic search requires these changes in `Monkey_Locker_Cervesa/`:
-
-1. **Redis client** — `pip install redis`, push job to `clip:jobs` on photo upload:
-   ```python
-   redis_client.lpush("clip:jobs", json.dumps({"image_id": photo.id, "file_path": photo.path, "room_id": room.id}))
-   ```
-
-2. **Search endpoint** — `POST /api/search/semantic`:
-   - Accept `{"query": "Kathy at her birthday", "room_id": "..."}`
-   - Load CLIP text encoder, encode query → 512-dim vector
-   - Send to Waldo: `SELECT * FROM photos WHERE embedding SIMILAR([vector]) LIMIT 20`
-   - Join results with Postgres image metadata
-   - Return image list
-
-3. **Waldo gRPC client** — same `vecdb_pb2` stubs, `Execute(QueryRequest{sql})` pattern
+- Backend: pushes embedding jobs to Redis on photo upload (`services/redis_client.py`)
+- Backend: `POST /api/search/semantic` endpoint calls CLIP worker for text encoding, queries Waldo, returns results (`routers/search.py`)
+- Backend: Waldo gRPC client for search queries (`services/waldo_client.py`)
+- Backend: `open-clip-torch`/`torch` removed — text encoding offloaded to CLIP worker (saves ~600Mi in backend pod)
 
 ### Not working yet — needs frontend code (Phase 2.5)
 - Semantic search bar in room view

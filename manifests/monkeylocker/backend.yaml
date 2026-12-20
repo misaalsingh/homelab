@@ -25,6 +25,7 @@ data:
   WALDO_ADDR: "waldo.waldo.svc.cluster.local:50051"
   WALDO_TABLE: "photos"
   CLIP_QUEUE_NAME: "clip:jobs"
+  CLIP_WORKER_URL: "http://clip-worker.monkeylocker.svc.cluster.local:8080"
 # NOTE: DATABASE_URL removed — now injected by Vault Agent
 # NOTE: monkeylocker-secret K8s Secret removed — secrets now injected by Vault Agent
 # Secrets are stored in Vault at: secret/monkeylocker/backend

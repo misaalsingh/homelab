@@ -184,6 +184,14 @@ spec:
       ports:
         - port: 6379
           protocol: TCP
+    # CLIP worker (same namespace, text encoding for search)
+    - to:
+        - podSelector:
+            matchLabels:
+              app: clip-worker
+      ports:
+        - port: 8080
+          protocol: TCP
     # External HTTPS (Google OAuth token exchange, etc.)
     - to:
         - ipBlock:
@@ -258,6 +266,28 @@ spec:
 # ALLOW RULES — clip-worker (monkeylocker namespace)
 # -----------------------------------------------------------------------------
 
+# CLIP worker: allow ingress from backend (text encoding requests)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-clip-worker-ingress
+  namespace: monkeylocker
+spec:
+  podSelector:
+    matchLabels:
+      app: clip-worker
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: monkeylocker-backend
+      ports:
+        - port: 8080
+          protocol: TCP
+
+---
 # CLIP worker egress: Redis (job queue) + Waldo (store embeddings)
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

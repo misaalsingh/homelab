@@ -1,4 +1,5 @@
 # CLIP embedding worker — consumes Redis queue, generates embeddings, stores in Waldo
+# Also serves HTTP text encoding for the backend's semantic search endpoint
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,11 +23,16 @@ spec:
         - name: clip-worker
           image: ghcr.io/misaalsingh/clip-worker:latest # {"$imagepolicy": "flux-system:clip-worker"}
           imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+              name: http
           env:
             - name: REDIS_URL
               value: "redis://redis.redis.svc.cluster.local:6379"
             - name: WALDO_ADDR
               value: "waldo.waldo.svc.cluster.local:50051"
+            - name: WALDO_TABLE
+              value: "photos"
             - name: CLIP_MODEL
               value: "ViT-B-32"
             - name: CLIP_PRETRAINED
@@ -37,6 +43,8 @@ spec:
               value: "/app/uploaded_images"
             - name: POLL_INTERVAL
               value: "2"
+            - name: HTTP_PORT
+              value: "8080"
           volumeMounts:
             - name: monkeylocker-media
               mountPath: /app/uploaded_images
@@ -48,7 +56,33 @@ spec:
             limits:
               memory: 800Mi
               cpu: 1000m
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
       volumes:
         - name: monkeylocker-media
           persistentVolumeClaim:
             claimName: monkeylocker-media
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clip-worker
+  namespace: monkeylocker
+spec:
+  type: ClusterIP
+  selector:
+    app: clip-worker
+  ports:
+    - port: 8080
+      targetPort: 8080
+      name: http
