@@ -147,36 +147,55 @@ Grafana is exposed at `grafana.missylocker.dev` via the Cloudflare tunnel. To ch
 
 **Source code:** [misaalsingh/clip-worker](https://github.com/misaalsingh/clip-worker) (separate repo)
 
-Key environment variables (set in `manifests/monkeylocker/clip-worker.yaml`):
+**How it talks to Waldo:** The worker uses Waldo's SQL-based gRPC API directly — no custom RPCs. On startup it creates the table, then inserts vectors via SQL:
+
+```sql
+-- Table created on startup
+CREATE TABLE IF NOT EXISTS photos (
+    id INT PRIMARY KEY,
+    room_id VARCHAR(100),
+    file_path TEXT,
+    embedding VECTOR(512)
+);
+
+-- Each image embedding is inserted as a SQL literal
+INSERT INTO photos VALUES (42, 'room-123', '/path/to/photo.jpg', [0.12,-0.45,...]);
+```
+
+The backend search endpoint (not yet built) will query Waldo with:
+```sql
+SELECT * FROM photos WHERE embedding SIMILAR([0.12,-0.45,...]) LIMIT 20;
+```
+
+**Environment variables** (set in `manifests/monkeylocker/clip-worker.yaml`):
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `REDIS_URL` | `redis://redis.redis.svc.cluster.local:6379` | Redis connection |
 | `WALDO_ADDR` | `waldo.waldo.svc.cluster.local:50051` | Waldo gRPC endpoint |
 | `CLIP_MODEL` | `ViT-B-32` | Which CLIP model to use |
+| `CLIP_PRETRAINED` | `openai` | Pretrained weights to use |
 | `QUEUE_NAME` | `clip:jobs` | Redis list name to poll |
 | `MEDIA_DIR` | `/app/uploaded_images` | Where images are mounted |
 | `POLL_INTERVAL` | `2` | Seconds between Redis polls |
+| `WALDO_TABLE` | `photos` | Table name in Waldo |
 
 To use a larger/different CLIP model, change `CLIP_MODEL` and `CLIP_PRETRAINED` in the deployment env, and increase the memory limit accordingly.
 
 **Job format** (what the backend should push to Redis):
 ```json
 {
-  "image_id": "uuid-of-the-image",
+  "image_id": 42,
   "file_path": "relative/path/to/image.jpg",
-  "room_id": "room-uuid"
+  "room_id": "room-123"
 }
 ```
 
 The worker reads from the same PVC as the backend (`monkeylocker-media`), mounted read-only.
 
-**Proto stubs:** The worker expects `waldo_pb2.py` and `waldo_pb2_grpc.py` in the clip-worker repo, generated from Waldo's `.proto` file. Without these, it logs a warning and skips the Waldo store step. Generate them with:
+**Proto stubs:** `vecdb_pb2.py` and `vecdb_pb2_grpc.py` are pre-generated and committed in the repo. If Waldo's proto file changes, regenerate with:
 ```bash
-python -m grpc_tools.protoc -I<path-to-waldo-protos> \
-  --python_out=. \
-  --grpc_python_out=. \
-  waldo.proto
+./generate_proto.sh /path/to/Waldo/VecDB/proto
 ```
 
 ### Network Policies
@@ -254,15 +273,40 @@ These cannot be automated via manifests — they require SSH access or CLI tools
    cloudflared tunnel route dns monkeylocker grafana.missylocker.dev
    ```
 
-6. **Generate Waldo proto stubs** (see CLIP Worker section above)
-
 ---
 
-## What's Left to Build (Phases 2.4–3)
+## What's Working vs What's Left
 
-These require code changes in the MonkeyLocker application repos:
+### Working now (after infra deploy)
+- CLIP worker: picks up jobs from Redis, generates embeddings, inserts into Waldo via SQL
+- Redis: job queue ready to receive events
+- Waldo: accepts SQL inserts and vector search queries
+- Monitoring: Prometheus + Grafana (after manual setup steps)
 
-- **Backend** (Monkey_Locker_Cervesa/): Redis client, push jobs on upload, `POST /api/search/semantic` endpoint, Waldo gRPC client, video upload + range-request streaming, ffmpeg thumbnails
-- **Frontend** (MonkeyLockerUI/): Semantic search bar, search results grid, video player component, media library view
-- **Backend Dockerfile**: Add `ffmpeg` for video thumbnail generation
-- **Backend deployment**: Mount NFS volume for video storage
+### Not working yet — needs backend code (Phase 2.4)
+Semantic search requires these changes in `Monkey_Locker_Cervesa/`:
+
+1. **Redis client** — `pip install redis`, push job to `clip:jobs` on photo upload:
+   ```python
+   redis_client.lpush("clip:jobs", json.dumps({"image_id": photo.id, "file_path": photo.path, "room_id": room.id}))
+   ```
+
+2. **Search endpoint** — `POST /api/search/semantic`:
+   - Accept `{"query": "Kathy at her birthday", "room_id": "..."}`
+   - Load CLIP text encoder, encode query → 512-dim vector
+   - Send to Waldo: `SELECT * FROM photos WHERE embedding SIMILAR([vector]) LIMIT 20`
+   - Join results with Postgres image metadata
+   - Return image list
+
+3. **Waldo gRPC client** — same `vecdb_pb2` stubs, `Execute(QueryRequest{sql})` pattern
+
+### Not working yet — needs frontend code (Phase 2.5)
+- Semantic search bar in room view
+- Search results display as image grid
+- "No results" / "search unavailable" states
+
+### Not working yet — video streaming (Phase 3)
+- **Backend**: video upload endpoint, HTTP range-request streaming, ffmpeg thumbnails
+- **Backend Dockerfile**: add `ffmpeg`
+- **Frontend**: video player component, media library view
+- **Backend deployment**: mount NFS volume for video storage
