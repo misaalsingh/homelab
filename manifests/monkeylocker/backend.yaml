@@ -21,6 +21,10 @@ data:
   LOCAL_UPLOAD_DIR: "/app/uploaded_images"
   ALLOWED_ORIGINS: "http://monkey.homelab.local,http://localhost,http://192.168.1.200,http://192.168.1.201,http://192.168.1.202,https://missylocker.dev,https://api.missylocker.dev"
   FRONTEND_URL: "https://missylocker.dev"
+  REDIS_URL: "redis://redis.redis.svc.cluster.local:6379"
+  WALDO_ADDR: "waldo.waldo.svc.cluster.local:50051"
+  WALDO_TABLE: "photos"
+  CLIP_QUEUE_NAME: "clip:jobs"
 # NOTE: DATABASE_URL removed — now injected by Vault Agent
 # NOTE: monkeylocker-secret K8s Secret removed — secrets now injected by Vault Agent
 # Secrets are stored in Vault at: secret/monkeylocker/backend
