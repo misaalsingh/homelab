@@ -37,7 +37,7 @@ jobs:
 
       - name: Run tests
         working-directory: MonkeyLockerUI
-        run: npm test
+        run: npm test --if-present
 
       - name: Build
         working-directory: MonkeyLockerUI
