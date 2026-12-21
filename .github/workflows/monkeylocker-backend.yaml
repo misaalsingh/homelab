@@ -22,6 +22,9 @@ jobs:
       USE_S3: "false"
     steps:
       - uses: actions/checkout@v4
+        with:
+          repository: misaalsingh/MonkeyLocker
+          token: ${{ secrets.CR_PAT }}
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -51,7 +54,7 @@ jobs:
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          password: ${{ secrets.CR_PAT }}
 
       - name: Build and push
         uses: docker/build-push-action@v5
