@@ -64,7 +64,7 @@ spec:
         - name: ghcr-pull-secret
       containers:
         - name: monkeylocker-backend
-          image: 192.168.1.200:30500/monkeylocker-backend:latest # {"$imagepolicy": "flux-system:monkeylocker-backend"}
+          image: ghcr.io/misaalsingh/monkeylocker-backend:latest # {"$imagepolicy": "flux-system:monkeylocker-backend"}
           imagePullPolicy: Always
           ports:
             - containerPort: 8000
